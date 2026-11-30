@@ -78,7 +78,7 @@ production pathways:
       variable: Electricity|Alu|Solar
     ecoinvent alias: 
       name: electricity production, photovoltaic, commercial
-      reference product: electricity, low voltage
+      reference product: electricity, medium voltage  # premise >= 2.7 (was low voltage)
       exists in original database: True
       regionalize: True
 
@@ -86,7 +86,7 @@ production pathways:
     production volume: 
       variable: Electricity|Alu|Hydrogen
     ecoinvent alias: 
-      name: electricity production, from hydrogen-fired one gigawatt gas turbine
+      name: electricity production, from hydrogen-fired one gigawatt gas turbine, for grid balancing  # premise >= 2.7
       reference product: electricity, high voltage
       exists in original database: True
       regionalize: True
