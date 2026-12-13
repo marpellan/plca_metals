@@ -216,7 +216,8 @@ def plot_demand_vs_specific_impacts(lca_df, demand_df, save_path=None, show=Fals
 
 def plot_metal_lca_impacts(df, value_cols, group_by_options, titles, y_labels, custom_colors_dict, save_path):
     """
-    Create a 2x2 grid of stacked area plots: rows = EQ/HH, cols = Technology/Metal.
+    Create a grid of stacked area plots: one row per value_col (e.g. EQ/HH, or a single
+    midpoint), cols = Technology/Metal.
     Separate legends are added below for each group_by.
     """
 
@@ -231,7 +232,8 @@ def plot_metal_lca_impacts(df, value_cols, group_by_options, titles, y_labels, c
     rcParams['axes.titlesize'] = 12
     rcParams['text.usetex'] = False
 
-    fig, axs = plt.subplots(2, 2, figsize=(10, 6), sharex=True)
+    n_rows = len(value_cols)
+    fig, axs = plt.subplots(n_rows, 2, figsize=(10, 3 * n_rows), sharex=True, squeeze=False)
     plt.subplots_adjust(hspace=0.3, wspace=0.2)
 
     all_handles = {"Technology": [], "Metal": []}
@@ -288,6 +290,24 @@ def plot_metal_lca_impacts(df, value_cols, group_by_options, titles, y_labels, c
     fig.savefig(f"{save_path}.pdf", format="pdf", dpi=600, bbox_inches="tight")
     fig.savefig(f"{save_path}.png", format="png", dpi=600, bbox_inches="tight")
     plt.show()
+
+
+def main_midpoints(df_damage, mappings, threshold=5):
+    """
+    Aggregated midpoint categories contributing at least `threshold` % (mean over the years,
+    as in plot_cumulative_midpoint_contribution) to one of the damage totals.
+
+    mappings: {total column: {damage column: aggregated category}}
+    Returns a DataFrame [category x total column] of mean contributions (%).
+    """
+    shares = {}
+    for total_col, mapping in mappings.items():
+        yearly = df_damage.groupby("Year")[list(mapping) + [total_col]].sum()
+        pct = yearly[list(mapping)].div(yearly[total_col], axis=0) * 100
+        shares[total_col] = pct.mean().groupby(mapping).sum()
+    shares = pd.DataFrame(shares)
+    shares = shares[shares.max(axis=1) >= threshold]
+    return shares.loc[shares.max(axis=1).sort_values(ascending=False).index]
 
 
 def plot_midpoint_contribution(df, impact_columns, total_col, title, y_label="Percentage contribution (%)",

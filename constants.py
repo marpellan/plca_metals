@@ -80,6 +80,26 @@ agg_mapping_hh = {'Climate change, human health, long term': 'Climate change',
  'Water availability, human health': 'Water availability'}
 
 
+# Midpoint indicator (column of the midpoints_results files, IW+ 2.1 unit) behind each
+# aggregated category. Categories without a single midpoint equivalent are left out:
+# marine acidification, other ecotoxicities, LULUC, eutrophication, fisheries impact.
+# Climate change: short term = GWP100 (long term = GTP100 is also in the files).
+MIDPOINT_INDICATORS = {
+    "Climate change": ("Climate change, short term", "kg CO2 eq"),
+    "Freshwater ecotoxicity": ("Freshwater ecotoxicity", "CTUe"),
+    "Terrestrial acidification": ("Terrestrial acidification", "kg SO2 eq"),
+    "Freshwater acidification": ("Freshwater acidification", "kg SO2 eq"),
+    "Human toxicity, non-cancer": ("Human toxicity non-cancer", "CTUh"),
+    "Human toxicity, cancer": ("Human toxicity cancer", "CTUh"),
+    "Particulate matter": ("Particulate matter formation", "kg PM2.5 eq"),
+    "Smog": ("Photochemical ozone formation", "kg NOx eq"),
+    "Water": ("Water scarcity", "m3 world-eq"),
+    "Water availability": ("Water scarcity", "m3 world-eq"),
+    "Ionizing radiations": ("Ionizing radiations", "Bq C-14 eq"),
+    "Ozone layer depletion": ("Ozone layer depletion", "kg CFC-11 eq"),
+}
+
+
 # Define custom colors for aggregated midpoints categories
 mp_color_dict = {
         "Climate change": "#1f77b4",
