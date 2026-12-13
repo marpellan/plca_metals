@@ -102,55 +102,51 @@ mp_color_dict = {
     }
 
 
-# Define custom colors for metals
-custom_metal_colors = {
-    "Copper": "#a50026",
-    "Aluminium": "#d73027",
-    "Nickel": "#f46d43",
-    "Silicon": "#fee090",
-    "Graphite": "#e0f3f8",
-    "Iridium": "#4575b4",
-    "PGMs": "#313695",
-    "Vanadium": "#4575b4",
-    "Others": "#A9A9A9", # Generic color for agg categories
+# Names harmonised before plotting (the input data mix several spellings)
+TECH_RENAME = {
+    "Electricity Networks": "Electricity networks",
+    "Electricity Generation (iron & steel)": "Electricity generation (iron & steel)",
+    "Other low emissions power generation": "Low emissions power generation",
+}
+METAL_RENAME = {"Graphite (battery-grade)": "Graphite", "Iron & Steel": "Iron & steel"}
+
+# One color per metal, the same in every figure (iron & steel in grey, Dec. 2026).
+# Checked (OKLab, normal vision >= 15 and deutan/protan/tritan >= 8) on every pair of the
+# NZE/SPS damage plots and of the demand plot, on neighbouring areas of the ET vs ROE
+# overlay, and against the black "Energy transition" area of that overlay.
+METAL_COLORS = {
+    "Copper": "#B5532A",
+    "Iron & steel": "#666666",
+    "Nickel": "#332288",
+    "Aluminium": "#882255",
+    "Iridium": "#CC79A7",
+    "PGMs": "#56B4E9",
+    "Silicon": "#66A61E",
+    "Chromium": "#B07AA1",
+    "Zinc": "#E8C547",
+    "Lead": "#59A14F",
+    "Magnesium": "#88CCEE",
+    "Graphite": "#44AA99",
+    "Vanadium": "#006CD1",
+    "Others": "#EBEBEB",  # metals below the plot threshold
 }
 
-custom_metal_roe_colors = {
-    "Copper": "#a50026",
-    "Aluminium": "#d73027",
-    "Nickel": "#f46d43",
-    "Chromium": "#fdae61",
-    "Zinc": "#fee090",
-    "Lead": "#e0f3f8",
-    "Magnesium": "#abd9e9",
-    "Silicon": "#74add1",
-    "Iridium": "#4575b4",
-    "PGMs": "#313695",
-    "Other": "#A9A9A9"
+# One color per technology; neighbouring areas checked as above, for the stacking order
+# of the damage (EQ, HH) and demand plots of both scenarios.
+TECH_COLORS = {
+    "Electricity networks": "#ec4647",
+    "Electricity generation (iron & steel)": "#f2a600",
+    "Solar PV": "#257de0",
+    "Electric vehicles": "#f47230",
+    "Wind": "#00b894",
+    "Low emissions power generation": "#6a4ce2",
+    "Hydrogen technologies": "#008a17",
+    "Grid battery storage": "#ee7fac",
 }
 
-custom_metal_demand = {
-    "Copper": "#a50026",
-    "Aluminium": "#d73027",
-    "Nickel": "#f46d43",
-    "Silicon": "#fee090",
-    "Graphite": "#e0f3f8",
-    "Zinc": "#fee090",
-    "Manganese": "#4575b4",
-    "Lithium": "#313695",
-    "Others": "#A9A9A9", # Generic color for agg categories
-}
-
-# Define custom colors for technologies
-custom_tech_colors = {
-    "Electricity networks": "#8c510a",
-    "Solar PV": "#d8b365",
-    "Electric vehicles": "#f6e8c3",
-    "Wind": "#f5f5f5",
-    "Low emissions power generation": "#c7eae5",
-    "Hydrogen technologies": "#5ab4ac",
-    "Grid battery storage": "#01665e",
-}
+# Former names, kept for the plotting notebook
+custom_metal_colors = custom_metal_roe_colors = custom_metal_demand = METAL_COLORS
+custom_tech_colors = TECH_COLORS
 
 
 metal_map = {

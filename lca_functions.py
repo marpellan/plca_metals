@@ -110,20 +110,65 @@ def compute_unit_impacts(activities, methods):
 
 
 def unit_impacts_cached(path, markets, scenarios, methods, years=YEARS, force=False):
-    """Load unit impacts from `path` (pickle) or compute and save them."""
+    """Load unit impacts from `path` (pickle), computing what is missing, and save them.
+
+    The cache is reused only for the (scenario, year, market) it already holds: markets
+    added or renamed in the demand sheets since the last run are computed and appended.
+    `force=True` (or a new LCIA method) recomputes everything.
+    """
     methods = list(methods)
-    try:
-        if force:
-            raise FileNotFoundError
-        unit = pd.read_pickle(path)
-        if set(methods) <= set(unit.columns) and len(unit):
-            return unit
-    except FileNotFoundError:
-        pass
-    acts = find_activities(markets, scenarios, years)
-    unit = compute_unit_impacts(acts, methods)
-    unit.to_pickle(path)
+    unit = None
+    if not force:
+        try:
+            unit = pd.read_pickle(path)
+            if not set(methods) <= set(unit.columns) or not len(unit):
+                unit = None
+        except FileNotFoundError:
+            pass
+    if unit is None:
+        acts = find_activities(markets, scenarios, years)
+        unit = compute_unit_impacts(acts, methods)
+        unit.to_pickle(path)
+        return unit
+
+    wanted = markets[ACT_COLS].drop_duplicates()
+    have = set(map(tuple, unit[["Scenario", "Year", *ACT_COLS]].astype(str).values))
+    todo = [tuple(m) for m in wanted.values
+            if any((s, str(y), *map(str, m)) not in have for s in scenarios for y in years)]
+    if todo:
+        print(f"{len(todo)} market(s) not in the cache, computing them:\n  " +
+              "\n  ".join(" | ".join(t) for t in todo))
+        acts = find_activities(pd.DataFrame(todo, columns=ACT_COLS), scenarios, years)
+        if len(acts):
+            new = compute_unit_impacts(acts, methods)
+            unit = pd.concat([unit, new], ignore_index=True).drop_duplicates(
+                ["Scenario", "Year", *ACT_COLS], keep="last")
+            unit.to_pickle(path)
     return unit
+
+
+def check_coverage(df_demand, results, name="", years=YEARS, raise_error=True):
+    """Metals with a demand but no (or zero) LCA result.
+
+    df_demand: demand sheet (as load_metal_demand); results: output of impacts().
+    Returns a DataFrame [Metal, Demand (kg), Total impact] of the uncovered metals and
+    raises an AssertionError (or only warns, raise_error=False) if there is any.
+    """
+    demand = df_demand.groupby("Metal")[list(years)].sum().sum(axis=1)
+    totals = [c for c in ("Total human health", "Total ecosystem quality") if c in results.columns]
+    impact_cols = totals or [c for c in results.columns if c not in ID_COLS]
+    impact = results.groupby("Metal")[impact_cols].sum().abs().sum(axis=1)
+    impact = impact.reindex(demand.index, fill_value=0)
+    bad = pd.DataFrame({"Demand (kg)": demand, "Total impact": impact})
+    bad = bad[(bad["Demand (kg)"] > 0) & (bad["Total impact"] == 0)].reset_index()
+    if len(bad):
+        msg = f"{name}: {len(bad)} metal(s) with a demand but no LCA result: {', '.join(bad['Metal'])}"
+        if raise_error:
+            raise AssertionError(msg)
+        warnings.warn(msg)
+    else:
+        print(f"{name}: every metal with a demand has LCA results")
+    return bad
 
 
 # --------------------------------------------------------------------------- #
@@ -145,7 +190,12 @@ def impacts(df_demand, unit, methods, db_scenario=None, per_kg=False, years=YEAR
     )
     long["DB scenario"] = db_scenario or long["Scenario"]
     u = unit[["Scenario", "Year", *ACT_COLS, *methods]].rename(columns={"Scenario": "DB scenario"})
-    res = long.merge(u, on=["DB scenario", "Year", *ACT_COLS], how="inner")
+    res = long.merge(u, on=["DB scenario", "Year", *ACT_COLS], how="left", indicator=True)
+    lost = res[(res["_merge"] == "left_only") & (res["Quantity"] != 0)]
+    if len(lost):
+        warnings.warn("No unit impact (market not found or not computed) for:\n  " + "\n  ".join(
+            sorted({f"{r.Metal} | {r.Market} | {r.Location}" for r in lost.itertuples()})))
+    res = res[res["_merge"] == "both"].drop(columns="_merge")
     qty = 1.0 if per_kg else res["Quantity"].to_numpy()[:, None]
     values = res[methods].to_numpy() * qty
     out = res[ID_COLS].copy()
