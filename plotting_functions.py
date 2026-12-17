@@ -6,6 +6,7 @@ import math
 import matplotlib.pyplot as plt
 import matplotlib.cm as cm
 from matplotlib import rcParams
+from matplotlib.colors import to_rgb
 from matplotlib.lines import Line2D
 import seaborn as sns
 import plotly.graph_objects as go
@@ -214,12 +215,35 @@ def plot_demand_vs_specific_impacts(lca_df, demand_df, save_path=None, show=Fals
     plt.close()
 
 
-def plot_metal_lca_impacts(df, value_cols, group_by_options, titles, y_labels, custom_colors_dict, save_path):
+def _every_year(table):
+    """Linear interpolation of a table indexed by Year to every year between the first and last
+    one (same method as lca_functions.interpolate_and_cumulative)."""
+    table = table.fillna(0)
+    years = range(int(table.index.min()), int(table.index.max()) + 1)
+    return table.reindex(years).interpolate(method="index")
+
+
+def _cumulate(table):
+    """Cumulative impact of a table (or Series) indexed by Year: sum of every year, first and
+    last included, interpolated linearly between the scenario years. The only definition of
+    'cumulative' in the figures, same as the *_detailed Excel files."""
+    return _every_year(table).sum()
+
+
+def plot_metal_lca_impacts(df, value_cols, group_by_options, titles, y_labels, custom_colors_dict, save_path,
+                           mode="annual"):
     """
     Create a grid of stacked area plots: one row per value_col (e.g. EQ/HH, or a single
     midpoint), cols = Technology/Metal.
     Separate legends are added below for each group_by.
+
+    mode: "annual"     -> annual impacts,
+          "cumulative" -> one stacked bar per panel: sum over the whole period (see _cumulate),
+                          with the share (%) of the categories above 4%,
+          "both"       -> block "a Annual" above block "b Cumulative", with a single legend.
     """
+    if mode not in ("annual", "cumulative", "both"):
+        raise ValueError(f"Unknown mode: {mode}")
 
     rcParams['pdf.fonttype'] = 42
     rcParams['ps.fonttype'] = 42
@@ -232,16 +256,21 @@ def plot_metal_lca_impacts(df, value_cols, group_by_options, titles, y_labels, c
     rcParams['axes.titlesize'] = 12
     rcParams['text.usetex'] = False
 
-    n_rows = len(value_cols)
-    fig, axs = plt.subplots(n_rows, 2, figsize=(10, 3 * n_rows), sharex=True, squeeze=False)
+    kinds = ["annual", "cumulative"] if mode == "both" else [mode]
+    rows = [(kind, i) for kind in kinds for i in range(len(value_cols))]
+    n_rows = len(rows)
+    heights = [3 if kind == "annual" else 1.25 for kind, _ in rows]
+    fig, axs = plt.subplots(n_rows, 2, figsize=(10, sum(heights)), squeeze=False,
+                            gridspec_kw={"height_ratios": heights})
     plt.subplots_adjust(hspace=0.3, wspace=0.2)
 
     all_handles = {"Technology": [], "Metal": []}
     all_labels = {"Technology": [], "Metal": []}
 
-    for i, value_col in enumerate(value_cols):  # 0 = EQ, 1 = HH
+    for r, (kind, i) in enumerate(rows):  # i: 0 = EQ, 1 = HH
+        value_col = value_cols[i]
         for j, group_by in enumerate(group_by_options):  # 0 = Technology, 1 = Metal
-            ax = axs[i, j]
+            ax = axs[r, j]
             df_grouped = df.groupby(["Year", group_by])[value_col].sum().reset_index()
 
             # Optional thresholding
@@ -254,7 +283,6 @@ def plot_metal_lca_impacts(df, value_cols, group_by_options, titles, y_labels, c
             df_pivot = df_grouped.pivot_table(index="Year", columns=group_by, values=value_col, aggfunc="sum")
             sorted_categories = df_pivot.loc[df_pivot.index.min()].sort_values(ascending=False).index
             df_pivot = df_pivot[sorted_categories]
-
             unique_categories = df_pivot.columns
             custom_colors = custom_colors_dict.get(group_by, {})
             if custom_colors:
@@ -264,9 +292,27 @@ def plot_metal_lca_impacts(df, value_cols, group_by_options, titles, y_labels, c
                 color_dict = {cat: cmap(k) for k, cat in enumerate(unique_categories)}
 
             colors = [color_dict.get(cat, "gray") for cat in df_pivot.columns]
-            ax.stackplot(df_pivot.index, df_pivot.T, labels=df_pivot.columns, colors=colors, alpha=0.8)
+            if kind == "annual":
+                ax.stackplot(df_pivot.index, df_pivot.T, labels=df_pivot.columns, colors=colors, alpha=0.8)
+                ax.set_ylabel(y_labels[i])
+            else:  # same categories, colors and order as the annual panel
+                totals = _cumulate(df_pivot)
+                left = 0
+                for cat, color in zip(totals.index, colors):
+                    ax.barh(0, totals[cat], left=left, height=0.8, color=color, alpha=0.8, label=cat)
+                    share = totals[cat] / totals.sum() * 100
+                    if share >= 4:
+                        # Dark or white text, depending on the luminance of the (80% opaque) color
+                        rgb = 0.8 * np.array(to_rgb(color)) + 0.2
+                        dark = rgb @ [0.299, 0.587, 0.114] > 0.5
+                        ax.text(left + totals[cat] / 2, 0, f"{share:.0f}%", ha="center", va="center",
+                                fontsize=8, color="black" if dark else "white")
+                    left += totals[cat]
+                ax.set_xlim(0, left * 1.02)
+                ax.set_ylim(-0.6, 0.6)
+                ax.set_yticks([])
+                ax.set_xlabel(y_labels[i], labelpad=2)
             ax.set_title(titles[i][j], fontsize=10)
-            ax.set_ylabel(y_labels[i])
             ax.tick_params(labelsize=8)
             ax.tick_params(labelbottom=True)
 
@@ -280,6 +326,12 @@ def plot_metal_lca_impacts(df, value_cols, group_by_options, titles, y_labels, c
     # Shared legends below the plots, one per column, in several columns so they never
     # overlap the panels whatever the number of metals
     fig.tight_layout()
+    if mode == "both":
+        first, last = int(df["Year"].min()), int(df["Year"].max())
+        for heading, r in (("a  Annual", 0), (f"b  Cumulative ({first}–{last})", len(value_cols))):
+            axs[r, 0].annotate(heading, xy=(0, 1), xycoords="axes fraction", xytext=(-38, 26),
+                               textcoords="offset points", fontsize=12, fontweight="bold")
+        fig.tight_layout()  # room for the headings
     for group_by, x in zip(group_by_options, (0.27, 0.76)):
         pairs = sorted(zip(all_labels[group_by], all_handles[group_by]), key=lambda p: p[0] == "Others")
         n = len(pairs)
@@ -509,7 +561,8 @@ def create_sankey(
     #title,
     save_path,
     agg_mapping=None,
-    metal_mapping=None
+    metal_mapping=None,
+    pct_threshold=5
 ):
     """
     Sankey: Metals → Technologies → (aggregated) Midpoints,
@@ -532,6 +585,12 @@ def create_sankey(
         maps each raw metal name → its aggregated metal group
         e.g. {"Dysprosium":"REE", "Neodymium":"REE", "Terbium":"REE",
                "Iridium":"PGM",   "Platinum":"PGM"}
+    pct_threshold : float | None
+        nodes representing at least this share (%) of total_col get it in their label
+        (None: no percentages)
+
+    Flows are cumulative impacts over the whole period, every year being interpolated
+    between the scenario years.
     """
     os.makedirs(os.path.dirname(save_path), exist_ok=True)
 
@@ -551,13 +610,14 @@ def create_sankey(
     if metal_mapping:
         df_proc["Metal"] = df_proc["Metal"].map(metal_mapping).fillna(df_proc["Metal"])
 
-    # 1) sum over years (or whatever time dim you have)
-    df_cum = (
+    # 1) cumulative impacts (every year, interpolated)
+    yearly = (
         df_proc
-        .groupby(["Metal", "Technology"])[impact_columns + [total_col]]
+        .groupby(["Year", "Metal", "Technology"])[impact_columns + [total_col]]
         .sum()
-        .reset_index()
+        .unstack(["Metal", "Technology"])
     )
+    df_cum = _cumulate(yearly).unstack(0).reset_index()
 
     # 2) pick off your metals (alphabetical!) and techs
     all_metals = sorted(df_cum["Metal"].unique().tolist())
@@ -604,6 +664,18 @@ def create_sankey(
             sources.append(node_dict[tech])
             targets.append(node_dict[mid])
             values.append(flow)
+
+    # Share of each node in the total, shown in the label of the main ones
+    if pct_threshold is not None:
+        total = df_cum[total_col].sum()
+        node_totals = {**df_cum.groupby("Metal")[total_col].sum(),
+                       **df_cum.groupby("Technology")[total_col].sum()}
+        for mid in all_midpoints:
+            cols = [m for m in impact_columns if agg_mapping.get(m) == mid] if agg_mapping else [mid]
+            node_totals[mid] = df_cum[cols].sum().sum()
+        shares = {label: node_totals[label] / total * 100 for label in node_labels}
+        node_labels = [f"{label} ({shares[label]:.0f}%)" if shares[label] >= pct_threshold else label
+                       for label in node_labels]
 
     # 7) x positions (fixed columns)
     x_pos = (
@@ -713,7 +785,7 @@ def plot_lineplot_logscale(df, save_path=None, show=False):
             )
 
             # Δ annotation in matching color
-            diff_area = np.trapz(val_1 - val_2, x=years)
+            diff_area = _cumulate(pd.Series(val_1 - val_2, index=years))
             x_center = 0.50
             y_offset = 0.5 if sector == "Total energy system" else 0.3
             unit = ylabels[impact_category]
@@ -1021,7 +1093,6 @@ def plot_stacked_overlay_subplot(df_nze, df_ssp2,
 # ---------------------------------------------------------------------------
 # Energy transition (ET) vs rest of the economy (ROE)
 # ---------------------------------------------------------------------------
-_trapz = getattr(np, "trapezoid", None) or np.trapz
 ROE_COLOR = "#C8C8C8"
 
 
@@ -1033,12 +1104,6 @@ def _et_roe_by_metal(df_et, df_roe, value_col):
     cols = et.columns.union(roe.columns)
     return (et.reindex(index=idx, columns=cols, fill_value=0).astype(float),
             roe.reindex(index=idx, columns=cols, fill_value=0).astype(float))
-
-
-def _cumulate(pivot):
-    """Cumulative impact between the first and last year (trapezoidal integration of annual values)."""
-    years = pivot.index.to_numpy(dtype=float)
-    return pd.Series(_trapz(pivot.to_numpy(dtype=float), x=years, axis=0), index=pivot.columns)
 
 
 def _fold_others(pivot, keep):
@@ -1363,7 +1428,7 @@ def plot_roe_projection_comparison(df_et, roe_projections,
                     mfc=st["mfc"] or et_color, ms=4, lw=1.8)
             ax.annotate(f"{share[-1]:.0f}%", (years[-1], share[-1]), xytext=(4, 0),
                         textcoords="offset points", ha="left", va="center", fontsize=8, color="#333333")
-            ce, cr = _trapz(et_tot, x=years), _trapz(roe_tot[lab], x=years)
+            ce, cr = _cumulate(et.sum(axis=1)), _cumulate(tables[lab][1].sum(axis=1))
             cum_share = ce / (ce + cr) * 100
             ax.axhline(cum_share, color=et_color, ls=st["ls"], lw=0.8, alpha=0.5)
             ax.annotate(f"cum. {cum_share:.0f}%", (years[0], cum_share), xytext=(2, 3),
