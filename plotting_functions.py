@@ -874,7 +874,7 @@ def plot_all_metals_subplots(
     # Prepare legend handles
     handles = [
         Line2D([0], [0], color=energy_color, marker='o', label='Energy transition'),
-        Line2D([0], [0], color=rest_color, marker='s', label='Rest of economy')
+        Line2D([0], [0], color=rest_color, marker='s', label='Rest of the economy')
     ]
 
     # Hide unused subplots and place legend in the first empty spot
@@ -1125,6 +1125,13 @@ def _tint(color, amount=0.55):
 ET_HATCH = "////"
 
 
+def _panel_title(ax, title, subtitle):
+    """Left-aligned panel title with an explanatory line below, above the axis multiplier (1e12)."""
+    ax.set_title(title, loc="left", fontsize=12, pad=32)
+    ax.annotate(subtitle, xy=(0, 1), xycoords="axes fraction", xytext=(0, 18), textcoords="offset points",
+                ha="left", va="bottom", fontsize=9.5, color="#555555")
+
+
 def plot_et_vs_roe_overview(df_et, df_roe,
                             value_cols=("Total ecosystem quality", "Total human health"),
                             row_titles=("Ecosystem quality", "Human health"),
@@ -1194,15 +1201,15 @@ def plot_et_vs_roe_overview(df_et, df_roe,
             share = et.sum(axis=1).to_numpy() / bottom * 100
             for i, (x, top, s) in enumerate(zip(years, bottom, share)):
                 ha = "left" if i == 0 else "right" if i == len(years) - 1 else "center"
-                ax.annotate(f"{s:.0f}%", (x, top), xytext=(0, 4), textcoords="offset points",
+                ax.annotate(f"{s:.0f}%", (x, top), xytext=(3 if i == 0 else 0, 4), textcoords="offset points",
                             ha=ha, va="bottom", fontsize=8, color="#333333")
             ax.set_ylim(0, bottom.max() * 1.12)
             ax.set_xlim(years.min(), years.max())
             ax.set_xticks(years)
             ax.set_xticklabels([int(y) for y in years])
             ax.set_ylabel(f"{row_title} damage ({unit} per year)")
-            ax.set_title(f"({next(letters)}) {row_title} – annual damage (% = ET share)",
-                         loc="left", fontsize=11)
+            _panel_title(ax, f"({next(letters)}) {row_title} – annual damage",
+                         "%: share of the energy transition in the total damage of the year")
 
             # ---- Right: cumulative per metal -------------------------------
             ax = axes[row, 1]
@@ -1232,26 +1239,31 @@ def plot_et_vs_roe_overview(df_et, df_roe,
             ax.set_yticklabels(bars.index)
             ax.set_xlim(0, totals.max() * 1.12)
             ax.set_xlabel(f"Cumulative damage {first}–{last} ({unit})")
-            ax.set_title(f"({next(letters)}) {row_title} – cumulative by metal (% = ET share)",
-                         loc="left", fontsize=11)
+            _panel_title(ax, f"({next(letters)}) {row_title} – cumulative damage by metal",
+                         "%: share of the energy transition in the total damage of the metal")
 
             for a in axes[row]:
                 a.spines[["top", "right"]].set_visible(False)
             axes[row, 0].grid(axis="y", linestyle="--", linewidth=0.5, alpha=0.4)
             axes[row, 1].grid(axis="x", linestyle="--", linewidth=0.5, alpha=0.4)
 
-        # Legend: the two styles first, then one entry per metal
+        # Two separate legends: part of the economy (style) on the left, metals (color) on the right
         from matplotlib.patches import Patch
         style = [Patch(facecolor="#777777", hatch=ET_HATCH, edgecolor="white", linewidth=0,
-                       label="Energy transition (full color, hatched)"),
+                       label="Energy transition (dark, hatched)"),
                  Patch(facecolor=_tint("#777777"), label="Rest of the economy (light)"),
-                 Line2D([0], [0], color="black", linewidth=2, label="ROE / ET boundary")]
+                 Line2D([0], [0], color="black", linewidth=2, label="Boundary between the two")]
         metal_patches = [Patch(facecolor=color_of(m), label=m) for m in metals_in_legend]
-        fig.legend(handles=style, loc="lower center", ncol=3, frameon=False,
-                   bbox_to_anchor=(0.5, 0.035))
-        fig.legend(handles=metal_patches, loc="lower center", ncol=min(7, len(metal_patches)),
-                   frameon=False, bbox_to_anchor=(0.5, -0.01))
-        fig.tight_layout(rect=[0, 0.08, 1, 1])
+        metal_patches.sort(key=lambda h: h.get_label() == "Others")  # "Others" last
+        fig.tight_layout(h_pad=2)
+        for handles, title, x, ncol in ((style, "Origin of the metal demand", 0.03, 1),
+                                        (metal_patches, "Metal", 0.40, 4)):
+            leg = fig.legend(handles=handles, title=title, loc="upper left", bbox_to_anchor=(x, -0.01),
+                             ncol=ncol, frameon=False, fontsize=13, title_fontproperties={"size": 13, "weight": "bold"},
+                             handlelength=2.2, handleheight=1.1, labelspacing=0.6, columnspacing=1.6)
+            leg._legend_box.align = "left"
+        fig.add_artist(Line2D([0.375, 0.375], [-0.025, -0.135], color="#BBBBBB", linewidth=1,
+                              transform=fig.transFigure))
 
         if save_path:
             os.makedirs(os.path.dirname(save_path), exist_ok=True)
@@ -1349,7 +1361,8 @@ def plot_et_share_heatmap(df_et, df_roe,
         ax.set_title(title, loc="left", fontsize=10)
 
     cbar = fig.colorbar(im, ax=axes.tolist(), shrink=0.5, aspect=30)
-    cbar.set_label("ET / (ET + rest of the economy) (%)", fontsize=8)
+    cbar.set_label("Share of the energy transition in the total damage of the metal (%)\n"
+                   "(total = energy transition + rest of the economy)", fontsize=8)
     cbar.ax.tick_params(labelsize=7)
     cbar.outline.set_visible(False)
     _save_show(fig, save_path, show)
@@ -1431,11 +1444,11 @@ def plot_roe_projection_comparison(df_et, roe_projections,
             ce, cr = _cumulate(et.sum(axis=1)), _cumulate(tables[lab][1].sum(axis=1))
             cum_share = ce / (ce + cr) * 100
             ax.axhline(cum_share, color=et_color, ls=st["ls"], lw=0.8, alpha=0.5)
-            ax.annotate(f"cum. {cum_share:.0f}%", (years[0], cum_share), xytext=(2, 3),
+            ax.annotate(f"{years[0]:.0f}–{years[-1]:.0f}: {cum_share:.0f}%", (years[0], cum_share), xytext=(2, 3),
                         textcoords="offset points", ha="left", va="bottom", fontsize=7.5, color="#555555")
         ax.set_ylim(0, None)
-        ax.set_ylabel("ET share (%)")
-        ax.set_title(f"({next(letters)}) {row['title']} – ET share, ET / (ET + ROE)", loc="left", fontsize=11)
+        ax.set_ylabel("Energy transition share of the total (%)")
+        ax.set_title(f"({next(letters)}) {row['title']} – share of the energy transition", loc="left", fontsize=11)
 
         for a in axes[r]:
             a.set_xticks(years)
@@ -1445,14 +1458,16 @@ def plot_roe_projection_comparison(df_et, roe_projections,
             a.grid(axis="y", linestyle="--", linewidth=0.5, alpha=0.4)
 
     handles = [
-        Line2D([0], [0], color="#777777", ls="-", marker="o", lw=1.8, label=f"ROE projection: {labels[0]}"),
+        Line2D([0], [0], color="#777777", ls="-", marker="o", lw=1.8,
+               label=f"{labels[0]} projection of the rest of the economy"),
         Line2D([0], [0], color="#777777", ls="--", marker="o", mfc="white", lw=1.8,
-               label=f"ROE projection: {labels[1]}"),
-        Line2D([0], [0], color=roe_color, lw=1.8, label="Rest of the economy (ROE)"),
-        Line2D([0], [0], color=et_color, lw=1.8, marker="s", label="Energy transition (ET)"),
+               label=f"{labels[1]} projection of the rest of the economy"),
+        Line2D([0], [0], color=roe_color, lw=1.8, label="Rest of the economy"),
+        Line2D([0], [0], color=et_color, lw=1.8, marker="s", label="Energy transition"),
     ]
-    fig.legend(handles=handles, loc="lower center", ncol=2, frameon=False, bbox_to_anchor=(0.5, -0.01))
-    fig.tight_layout(rect=[0, 0.05, 1, 1])
+    fig.legend(handles=handles, loc="lower center", ncol=2, frameon=False, bbox_to_anchor=(0.5, -0.01),
+               fontsize=11)
+    fig.tight_layout(rect=[0, 0.055, 1, 1])
     _save_show(fig, save_path, show)
     return fig
 
@@ -1481,6 +1496,8 @@ def plot_roe_projection_by_metal(df_et, roe_projections,
         sh = {lab: _share_tables(et_df, roe_d[lab], col) for lab in labels}
         shares.append((title, {lab: sh[lab][1] for lab in labels}, sh[labels[0]][2]))
 
+    first_year, last_year = int(df_et["Year"].min()), int(df_et["Year"].max())
+
     first = shares[0]
     metals = first[2][first[2] > 0].index
     order = first[1][labels[1]].reindex(metals).sort_values().index
@@ -1497,7 +1514,7 @@ def plot_roe_projection_by_metal(df_et, roe_projections,
         ax.plot(a1, ypos, "o", color=et_color, mfc="white", ms=4.5, mew=1.2)
         ax.set_xlim(0, 102)
         ax.set_ylim(-0.7, n - 0.3)
-        ax.set_xlabel("Cumulative ET share (%)", fontsize=9)
+        ax.set_xlabel(f"Share of the energy transition\nin the {first_year}–{last_year} total (%)", fontsize=9)
         ax.set_title(f"({letter}) {title}", loc="left", fontsize=10)
         ax.grid(axis="x", linestyle="--", linewidth=0.5, alpha=0.4)
         ax.grid(axis="y", linestyle=":", linewidth=0.4, alpha=0.3)
@@ -1506,9 +1523,10 @@ def plot_roe_projection_by_metal(df_et, roe_projections,
     axes[0].set_yticks(ypos)
     axes[0].set_yticklabels(order, fontsize=8)
 
-    handles = [Line2D([0], [0], marker="o", ls="", color=et_color, label=f"ROE projection: {labels[0]}"),
+    handles = [Line2D([0], [0], marker="o", ls="", color=et_color,
+                      label=f"{labels[0]} projection of the rest of the economy"),
                Line2D([0], [0], marker="o", ls="", color=et_color, mfc="white", mew=1.2,
-                      label=f"ROE projection: {labels[1]}")]
+                      label=f"{labels[1]} projection of the rest of the economy")]
     fig.legend(handles=handles, loc="lower center", ncol=2, frameon=False, bbox_to_anchor=(0.5, -0.005))
     fig.tight_layout(rect=[0, 0.035, 1, 1])
     _save_show(fig, save_path, show)

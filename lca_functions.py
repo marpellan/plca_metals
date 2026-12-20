@@ -147,6 +147,24 @@ def unit_impacts_cached(path, markets, scenarios, methods, years=YEARS, force=Fa
     return unit
 
 
+def zero_category(unit, market, category, total="Total ecosystem quality"):
+    """Copy of the unit impacts with one impact category set to 0 for the markets whose name
+    contains `market`. The damage is also removed from `total`, so that the total remains the
+    sum of its categories; the midpoint of the same name is set to 0 too. The cache on disk
+    is not modified."""
+    unit = unit.copy()
+    rows = unit["Market"].str.contains(market, regex=False)
+    cols = [c for c in unit.columns if isinstance(c, tuple) and c[2] == category]
+    if not rows.any() or not cols:
+        raise ValueError(f"Nothing to correct for market '{market}' and category '{category}'")
+    for col in cols:
+        for tot in (c for c in unit.columns if isinstance(c, tuple) and c[0] == col[0] and c[2] == total):
+            unit.loc[rows, [tot]] = unit.loc[rows, [tot]].to_numpy() - unit.loc[rows, [col]].to_numpy()
+        unit.loc[rows, [col]] = 0.0
+    print(f"'{category}' set to 0 for {sorted(unit.loc[rows, 'Market'].unique())}")
+    return unit
+
+
 def check_coverage(df_demand, results, name="", years=YEARS, raise_error=True):
     """Metals with a demand but no (or zero) LCA result.
 
