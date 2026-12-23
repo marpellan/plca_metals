@@ -3,15 +3,15 @@
 Prospective Life Cycle Assessment (pLCA) of metals in the energy transition
 
 This repository contains the code and data associated with the publication:
-"Metals for the Energy Transition: A Heavy Environmental Burden to Life?"
+"Does the metal footprint of net-zero delegitimize the energy transition? A prospective LCA and comparison with economy-wide demand and avoided climate damages"
 
 ## 📌 Features
-- Use of IEA's Stated Policies and Net Zero Scenarios for an estimate of the future demand for 35 metals
+- Use of IEA's Stated Policies and Net Zero Scenarios for an estimate of the future demand for 38 metals
 - Regionalized prospective LCI database generation 
 - Custom metal scenarios developed by Marguerite Fauroux. 
 They include the evolution of secondary production in the supply of aluminum, copper, cobalt, nickel and lithium. 
 The evolution of the electricity mix and the efficiency of aluminum smelters in China were also modeled.
-- Use of IEA's Stated Policies and Net Zero Scenarios for an estimate of the future demand for 35 metals
+- Use of IEA's Stated Policies and Net Zero Scenarios for an estimate of the future demand for 38 metals
 - LCA calculations using [IMPACT World+ 2.1 version](https://www.impactworldplus.org/)
 
 
@@ -32,4 +32,4 @@ This repository is licensed under the BSD 3-Clause License. See the LICENSE file
 
 ## 📬 Contact
 
-For questions, feel free to open an issue or reach out via email to marin.pellan@polymtl.ca
+For questions, feel free to open an issue or reach out via email to pellan.marin@gmail.com

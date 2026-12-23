@@ -295,6 +295,7 @@ def plot_metal_lca_impacts(df, value_cols, group_by_options, titles, y_labels, c
             if kind == "annual":
                 ax.stackplot(df_pivot.index, df_pivot.T, labels=df_pivot.columns, colors=colors, alpha=0.8)
                 ax.set_ylabel(y_labels[i])
+                ax.set_xticks(df_pivot.index)  # scenario years, from the base year
             else:  # same categories, colors and order as the annual panel
                 totals = _cumulate(df_pivot)
                 left = 0
